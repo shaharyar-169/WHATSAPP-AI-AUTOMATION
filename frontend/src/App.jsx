@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { MessageCircle, User, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import Sidebar from './components/portal/Sidebar';
+import TopHeader from './components/portal/TopHeader';
+import DashboardHome from './components/portal/DashboardHome';
+import SettingsView from './components/portal/SettingsView';
 import WhatsAppConnection from './components/WhatsAppConnection';
 import RecipientFields, { validateRecipients } from './components/RecipientFields';
 import MessageComposer from './components/MessageComposer';
 import SendingProgress from './components/SendingProgress';
+import AIChatPreview from './components/ai/AIChatPreview';
 import { createSocketConnection, whatsappApi } from './services/whatsappApi';
 
 const EMPTY_PROGRESS = {
@@ -19,6 +24,10 @@ const EMPTY_PROGRESS = {
 };
 
 export default function App() {
+  const [activePage, setActivePage] = useState('dashboard');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   const [waStatus, setWaStatus] = useState('disconnected');
   const [qrCode, setQrCode] = useState(null);
   const [qrExpired, setQrExpired] = useState(false);
@@ -32,11 +41,13 @@ export default function App() {
 
   const [progress, setProgress] = useState(EMPTY_PROGRESS);
   const [toasts, setToasts] = useState([]);
+  const [notifications, setNotifications] = useState([]);
   const socketRef = useRef(null);
 
   const addToast = useCallback((text, type = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     setToasts((prev) => [...prev.slice(-3), { id, text, type }]);
+    setNotifications((prev) => [{ id, text, type }, ...prev.slice(0, 9)]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4500);
@@ -198,69 +209,100 @@ export default function App() {
     }
   };
 
+  const handleToggleSidebar = () => {
+    if (window.innerWidth <= 960) {
+      setMobileMenuOpen((prev) => !prev);
+    } else {
+      setSidebarCollapsed((prev) => !prev);
+    }
+  };
+
   return (
-    <div className="app-shell">
-      <header className="app-header">
-        <div className="app-header-inner">
-          <div className="brand">
-            <div className="brand-icon">
-              <MessageCircle size={22} />
-            </div>
-            <div>
-              <h1 className="brand-title">WhatsApp Sender</h1>
-              <p className="brand-subtitle">Sequential Baileys Messenger &middot; 60s Interval</p>
-            </div>
-          </div>
+    <div className="portal-shell">
+      <Sidebar
+        activePage={activePage}
+        onSelectPage={setActivePage}
+        collapsed={sidebarCollapsed}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+      />
 
-          <div className="header-meta">
-            <span className="user-pill">
-              <User size={14} />
-              Shaharyar
-            </span>
-          </div>
-        </div>
-      </header>
+      <div className="portal-workspace">
+        <TopHeader
+          activePage={activePage}
+          waStatus={waStatus}
+          notifications={notifications}
+          onToggleSidebar={handleToggleSidebar}
+          onNavigate={setActivePage}
+        />
 
-      <main className="dashboard-main">
-        <div className="dashboard-grid">
-          <div className="left-column">
-            <WhatsAppConnection
-              status={waStatus}
-              qrCode={qrCode}
-              qrExpired={qrExpired}
-              user={waUser}
-              isActionLoading={isConnActionLoading}
-              onConnect={handleConnect}
-              onDisconnect={handleDisconnect}
-            />
-
-            <SendingProgress
+        <main className="portal-main">
+          {activePage === 'dashboard' && (
+            <DashboardHome
+              waStatus={waStatus}
+              waUser={waUser}
               progress={progress}
-              onStop={handleStopSending}
-              isStopping={isStoppingBatch}
+              onNavigate={setActivePage}
             />
+          )}
+
+          {activePage === 'whatsapp-sender' && (
+            <div className="dashboard-grid">
+              <div className="left-column">
+                <WhatsAppConnection
+                  status={waStatus}
+                  qrCode={qrCode}
+                  qrExpired={qrExpired}
+                  user={waUser}
+                  isActionLoading={isConnActionLoading}
+                  onConnect={handleConnect}
+                  onDisconnect={handleDisconnect}
+                />
+
+                <SendingProgress
+                  progress={progress}
+                  onStop={handleStopSending}
+                  isStopping={isStoppingBatch}
+                />
+              </div>
+
+              <div className="right-column">
+                <RecipientFields
+                  recipients={recipients}
+                  onChange={setRecipients}
+                  disabled={isSending}
+                />
+
+                <MessageComposer
+                  message={message}
+                  onChange={setMessage}
+                  onSend={handleSendMessages}
+                  isConnected={waStatus === 'connected'}
+                  isSending={isSending}
+                  isSubmitting={isSubmittingBatch}
+                  recipientsValid={recipientsValid}
+                  validRecipientCount={validRecipients.length}
+                />
+              </div>
+            </div>
+          )}
+
+          <div
+            className="portal-ai-container"
+            style={{ display: activePage === 'ai-assistant' ? 'block' : 'none' }}
+          >
+            <AIChatPreview />
           </div>
 
-          <div className="right-column">
-            <RecipientFields
-              recipients={recipients}
-              onChange={setRecipients}
-              disabled={isSending}
+          {activePage === 'settings' && (
+            <SettingsView
+              waStatus={waStatus}
+              waUser={waUser}
+              onNavigate={setActivePage}
             />
-
-            <MessageComposer
-              message={message}
-              onChange={setMessage}
-              onSend={handleSendMessages}
-              isConnected={waStatus === 'connected'}
-              isSending={isSending}
-              isSubmitting={isSubmittingBatch}
-              recipientsValid={recipientsValid}
-              validRecipientCount={validRecipients.length}
-            />
-          </div>
-        </div>
-      </main>
+          )}
+        </main>
+      </div>
 
       {toasts.length > 0 && (
         <div className="toast-container" aria-live="polite">

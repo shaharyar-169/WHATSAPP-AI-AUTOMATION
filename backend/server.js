@@ -3,6 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import { Server as SocketIOServer } from 'socket.io';
 import whatsappRoutes from './src/routes/whatsappRoutes.js';
+import aiRoutes from './src/routes/aiRoutes.js';
 import { initSocketHandler } from './src/socket/socketHandler.js';
 import {
   getWhatsAppStatus,
@@ -29,6 +30,7 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use('/api', whatsappRoutes);
+app.use('/api', aiRoutes);
 
 const httpServer = http.createServer(app);
 const io = new SocketIOServer(httpServer, {
