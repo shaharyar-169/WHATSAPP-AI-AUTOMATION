@@ -16,10 +16,13 @@ let cancelRequested = false;
 
 let batchState = {
   batchId: null,
+  campaignId: null,
+  businessId: null,
   status: 'idle', // idle | running | completed | cancelled
   total: 0,
   sent: 0,
   failed: 0,
+  skipped: 0,
   pending: 0,
   currentRecipient: null,
   nextSendAt: null,
@@ -61,14 +64,20 @@ function waitWithCancellation(ms) {
   });
 }
 
-async function processQueue(message) {
+async function processQueue(sharedMessage, { onItemUpdate, onBatchComplete } = {}) {
   const intervalMs = getIntervalMs();
+  let sentOrAttemptedCount = 0;
 
   for (let i = 0; i < batchState.items.length; i++) {
     if (cancelRequested) break;
 
-    // Wait 60 seconds BEFORE recipient 2, 3, 4 (recipient 1 sends immediately)
-    if (i > 0) {
+    const item = batchState.items[i];
+    if (item.status === 'skipped') {
+      continue;
+    }
+
+    // Wait 60 seconds before each subsequent active send attempt
+    if (sentOrAttemptedCount > 0) {
       batchState.currentRecipient = null;
       batchState.nextSendAt = new Date(Date.now() + intervalMs).toISOString();
       emitEvent('queue:progress', getSnapshot());
@@ -79,14 +88,17 @@ async function processQueue(message) {
       }
     }
 
-    const item = batchState.items[i];
-    batchState.currentRecipient = item.recipient;
+    sentOrAttemptedCount += 1;
+    batchState.currentRecipient = item.customerName
+      ? `${item.customerName} (${item.recipient})`
+      : item.recipient;
     batchState.nextSendAt = null;
     item.status = 'sending';
     emitEvent('queue:progress', getSnapshot());
 
     try {
-      await sendWhatsAppTextMessage(item.recipient, message);
+      const textToSend = item.message || sharedMessage;
+      await sendWhatsAppTextMessage(item.recipient, textToSend);
       item.status = 'sent';
       item.sentAt = new Date().toISOString();
       batchState.sent += 1;
@@ -94,6 +106,7 @@ async function processQueue(message) {
 
       emitEvent('queue:message_sent', {
         recipient: item.recipient,
+        customerName: item.customerName || null,
         index: i,
         sentAt: item.sentAt,
       });
@@ -106,9 +119,14 @@ async function processQueue(message) {
 
       emitEvent('queue:message_failed', {
         recipient: item.recipient,
+        customerName: item.customerName || null,
         index: i,
         error: item.error,
       });
+    }
+
+    if (typeof onItemUpdate === 'function') {
+      onItemUpdate(item, getSnapshot());
     }
 
     batchState.currentRecipient = null;
@@ -125,17 +143,33 @@ async function processQueue(message) {
     batchState.pending = 0;
     batchState.currentRecipient = null;
     batchState.nextSendAt = null;
-    emitEvent('queue:cancelled', getSnapshot());
+    const snap = getSnapshot();
+    if (typeof onBatchComplete === 'function') onBatchComplete(snap);
+    emitEvent('queue:cancelled', snap);
     return;
   }
 
   batchState.status = 'completed';
   batchState.currentRecipient = null;
   batchState.nextSendAt = null;
-  emitEvent('queue:completed', getSnapshot());
+  const snap = getSnapshot();
+  if (typeof onBatchComplete === 'function') onBatchComplete(snap);
+  emitEvent('queue:completed', snap);
 }
 
-export function startMessageBatch({ message, recipients }) {
+/**
+ * Starts a sequential WhatsApp batch.
+ * Supports both manual mode ({ message, recipients }) and AI campaign mode ({ items, campaignId, businessId }).
+ */
+export function startMessageBatch({
+  message = '',
+  recipients = [],
+  items = null,
+  campaignId = null,
+  businessId = null,
+  onItemUpdate = null,
+  onBatchComplete = null,
+}) {
   if (isQueueRunning()) {
     const err = new Error('A sending batch is already in progress.');
     err.statusCode = 409;
@@ -145,34 +179,65 @@ export function startMessageBatch({ message, recipients }) {
   cancelRequested = false;
   clearWaitTimer();
 
+  const normalizedItems = Array.isArray(items)
+    ? items.map((entry) => ({
+        recipient: entry.recipient,
+        message: entry.message || message,
+        customerId: entry.customerId || null,
+        customerCode: entry.customerCode || null,
+        customerName: entry.customerName || null,
+        status: entry.skip ? 'skipped' : 'pending',
+        error: entry.skip ? entry.skipReason || 'Skipped' : null,
+        sentAt: null,
+        failedAt: null,
+      }))
+    : recipients.map((recipient) => ({
+        recipient,
+        message,
+        customerId: null,
+        customerCode: null,
+        customerName: null,
+        status: 'pending',
+        error: null,
+        sentAt: null,
+        failedAt: null,
+      }));
+
+  const skippedCount = normalizedItems.filter((i) => i.status === 'skipped').length;
+  const pendingCount = normalizedItems.filter((i) => i.status === 'pending').length;
+
   batchState = {
     batchId: `batch_${Date.now()}`,
-    status: 'running',
-    total: recipients.length,
+    campaignId,
+    businessId,
+    status: pendingCount === 0 ? 'completed' : 'running',
+    total: normalizedItems.length,
     sent: 0,
     failed: 0,
-    pending: recipients.length,
+    skipped: skippedCount,
+    pending: pendingCount,
     currentRecipient: null,
     nextSendAt: null,
-    items: recipients.map((recipient) => ({
-      recipient,
-      status: 'pending',
-      error: null,
-      sentAt: null,
-      failedAt: null,
-    })),
+    items: normalizedItems,
   };
 
   const initialSnapshot = getSnapshot();
+  if (pendingCount === 0) {
+    if (typeof onBatchComplete === 'function') onBatchComplete(initialSnapshot);
+    emitEvent('queue:completed', initialSnapshot);
+    return initialSnapshot;
+  }
+
   emitEvent('queue:started', initialSnapshot);
 
-  // Run sequentially in the background
-  processQueue(message).catch((err) => {
+  processQueue(message, { onItemUpdate, onBatchComplete }).catch((err) => {
     console.error('Unexpected queue error:', err);
     batchState.status = 'completed';
     batchState.currentRecipient = null;
     batchState.nextSendAt = null;
-    emitEvent('queue:completed', getSnapshot());
+    const snap = getSnapshot();
+    if (typeof onBatchComplete === 'function') onBatchComplete(snap);
+    emitEvent('queue:completed', snap);
   });
 
   return initialSnapshot;

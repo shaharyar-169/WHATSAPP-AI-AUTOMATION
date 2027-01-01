@@ -1,14 +1,48 @@
 import { Router } from 'express';
 import { GEMINI_MODEL, generateText, generateTextWithModel } from '../ai/geminiClient.js';
+import { buildWelcomeMessage } from '../ai/prompts/businessAssistantPrompt.js';
+import { runAIChat } from '../ai/services/aiChatService.js';
+import { getTenantPool, redactDbUri, resolveTenantContext } from '../services/tenantConnectionManager.js';
 
 const router = Router();
 const BENCHMARK_MODEL = 'gemini-3.5-flash-lite';
 const ALLOWED_ASSISTANT_TYPES = new Set(['business', 'personal']);
 
+router.get('/ai/welcome', async (req, res) => {
+  const businessId = req.get('X-Business-Id');
+
+  if (!businessId || !businessId.trim()) {
+    return res.status(400).json({
+      success: false,
+      error: 'Missing X-Business-Id header.',
+    });
+  }
+
+  try {
+    const { business } = await resolveTenantContext(businessId);
+    return res.json({
+      success: true,
+      businessId: business.id,
+      businessName: business.business_name,
+      businessType: business.business_type,
+      welcomeMessage: buildWelcomeMessage(business),
+    });
+  } catch (err) {
+    const statusCode = err?.statusCode || 500;
+    const safeMsg = redactDbUri(err?.message || 'Failed to resolve workspace welcome message.');
+    return res.status(statusCode).json({
+      success: false,
+      error: safeMsg,
+    });
+  }
+});
+
 router.post('/ai/chat', async (req, res) => {
   const requestStart = performance.now();
   const rawMessage = req.body?.message;
   const assistantType = req.body?.assistantType;
+  const headerBusinessId = req.get('X-Business-Id');
+  const rawBusinessId = headerBusinessId || req.body?.businessId || null;
 
   if (typeof rawMessage !== 'string' || rawMessage.trim().length === 0) {
     return res.status(400).json({
@@ -24,30 +58,67 @@ router.post('/ai/chat', async (req, res) => {
     });
   }
 
+  let resolvedBusiness = null;
+  let tenantPool = null;
+
+  if (rawBusinessId) {
+    try {
+      const ctx = await getTenantPool(String(rawBusinessId));
+      resolvedBusiness = ctx.business;
+      tenantPool = ctx.pool;
+    } catch (err) {
+      const statusCode = err?.statusCode || 400;
+      const safeMsg = redactDbUri(err?.message || 'Invalid business workspace.');
+      return res.status(statusCode).json({
+        success: false,
+        error: safeMsg,
+      });
+    }
+  }
+
   try {
     const geminiStart = performance.now();
-    const response = await generateText(rawMessage.trim());
+    const sessionId = req.get('X-Chat-Session-Id') || req.body?.sessionId || 'default';
+    const result = await runAIChat({
+      message: rawMessage.trim(),
+      assistantType,
+      history: req.body?.history,
+      business: resolvedBusiness,
+      tenantPool,
+      sessionId,
+    });
     const geminiDurationMs = Number((performance.now() - geminiStart).toFixed(2));
     const totalDurationMs = Number((performance.now() - requestStart).toFixed(2));
-    const httpStatus = response?.sdkHttpResponse?.status ?? 200;
-    const reply = response?.text ?? '';
 
     console.log('[AI Chat Timing]', {
       assistantType,
-      model: GEMINI_MODEL,
-      httpStatus,
+      businessId: resolvedBusiness?.id ?? null,
+      businessName: resolvedBusiness?.business_name ?? null,
+      toolsExecuted: result.toolsExecuted,
+      hasAction: Boolean(result.action),
+      model: result.model,
+      httpStatus: result.httpStatus,
       geminiDurationMs,
       totalDurationMs,
     });
 
     return res.json({
       success: true,
-      reply,
-      model: GEMINI_MODEL,
+      reply: result.reply,
+      model: result.model,
+      ...(result.action ? { action: result.action } : {}),
+      ...(resolvedBusiness
+        ? {
+            businessId: resolvedBusiness.id,
+            businessName: resolvedBusiness.business_name,
+          }
+        : {}),
     });
   } catch (err) {
     const rawMsg = typeof err?.message === 'string' ? err.message : 'Gemini chat request failed.';
-    const safeMsg = rawMsg.replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED_KEY]');
+    const safeMsg = redactDbUri(
+      rawMsg.replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED_KEY]')
+    );
     const isConfigError = safeMsg.includes('GEMINI_API_KEY');
     const statusCode = isConfigError
       ? 500
@@ -58,6 +129,7 @@ router.post('/ai/chat', async (req, res) => {
 
     console.error('[AI Chat Error]', {
       assistantType,
+      businessId: resolvedBusiness?.id ?? null,
       model: GEMINI_MODEL,
       statusCode,
       upstreamStatus: err?.status ?? null,

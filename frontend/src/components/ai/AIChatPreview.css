@@ -64,6 +64,8 @@
 .ai-message-list {
   height: 420px;
   overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
   scroll-behavior: smooth;
   padding: 14px;
   border-radius: var(--radius-md);
@@ -113,6 +115,7 @@
   display: flex;
   flex-direction: column;
   max-width: 82%;
+  min-width: 0;
 }
 
 .ai-message-row.user {
@@ -123,6 +126,8 @@
 .ai-message-row.assistant {
   align-self: flex-start;
   align-items: flex-start;
+  max-width: 94%;
+  min-width: 0;
 }
 
 .ai-message-meta {
@@ -140,6 +145,8 @@
   white-space: pre-wrap;
   word-break: break-word;
   box-shadow: var(--shadow-sm);
+  max-width: 100%;
+  min-width: 0;
 }
 
 .ai-bubble.user {
@@ -233,5 +240,250 @@
 
   .ai-send-btn {
     width: 100%;
+  }
+}
+
+/* ERP AI Report Presentation */
+.ai-response-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ai-md-heading {
+  margin: 4px 0 0;
+  color: var(--text-primary);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.ai-md-heading.level-1,
+.ai-md-heading.level-2 {
+  font-size: 0.96rem;
+}
+
+.ai-md-heading.level-3,
+.ai-md-heading.level-4 {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+.ai-md-paragraph {
+  margin: 0;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.ai-md-hr {
+  border: none;
+  border-top: 1px solid var(--border-color);
+  margin: 4px 0;
+}
+
+.ai-md-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ai-md-list li {
+  line-height: 1.45;
+}
+
+.ai-md-codeblock {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-muted);
+  border: 1px solid var(--border-color);
+  font-size: 0.78rem;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.ai-code-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.76rem;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-muted);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.ai-nowrap {
+  white-space: nowrap;
+}
+
+/* Report Summary Cards */
+.ai-report-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.ai-summary-card {
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ai-summary-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+
+.ai-summary-value {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-summary-value.tone-success {
+  color: var(--wa-green-text);
+}
+
+.ai-summary-value.tone-warning {
+  color: var(--warning-text);
+}
+
+/* Professional ERP Table */
+.ai-report-table-card {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  overflow: hidden;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.ai-report-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: auto;
+  max-height: 360px;
+}
+
+.ai-report-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-report-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-muted);
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-size: 0.73rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border-strong);
+  white-space: nowrap;
+}
+
+.ai-report-table tbody td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-primary);
+  vertical-align: middle;
+}
+
+.ai-report-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.ai-report-table tbody tr:hover {
+  background: var(--bg-subtle);
+}
+
+.ai-report-table .align-left {
+  text-align: left;
+}
+
+.ai-report-table .align-right {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ai-currency-val {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ai-report-table-footer {
+  padding: 6px 12px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  border-top: 1px solid var(--border-color);
+  text-align: right;
+}
+
+/* Status Badges */
+.ai-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.ai-status-success {
+  background: var(--wa-green-light);
+  color: var(--wa-green-text);
+}
+
+.ai-status-warning {
+  background: var(--warning-light);
+  color: var(--warning-text);
+}
+
+.ai-status-danger {
+  background: var(--danger-light);
+  color: var(--danger-text);
+}
+
+.ai-status-info {
+  background: var(--info-light);
+  color: var(--info-text);
+}
+
+.ai-status-neutral {
+  background: var(--bg-muted);
+  color: var(--text-secondary);
+}
+
+@media (max-width: 640px) {
+  .ai-report-summary-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .ai-report-table thead th,
+  .ai-report-table tbody td {
+    padding: 7px 9px;
+    font-size: 0.75rem;
   }
 }

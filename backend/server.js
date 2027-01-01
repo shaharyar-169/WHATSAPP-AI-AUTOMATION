@@ -4,6 +4,9 @@ import cors from 'cors';
 import { Server as SocketIOServer } from 'socket.io';
 import whatsappRoutes from './src/routes/whatsappRoutes.js';
 import aiRoutes from './src/routes/aiRoutes.js';
+import healthRoutes from './src/routes/healthRoutes.js';
+import tenantRoutes from './src/routes/tenantRoutes.js';
+import { closeAllTenantPools } from './src/services/tenantConnectionManager.js';
 import { initSocketHandler } from './src/socket/socketHandler.js';
 import {
   getWhatsAppStatus,
@@ -31,6 +34,8 @@ app.get('/api/health', (_req, res) => {
 
 app.use('/api', whatsappRoutes);
 app.use('/api', aiRoutes);
+app.use('/api', healthRoutes);
+app.use('/api', tenantRoutes);
 
 const httpServer = http.createServer(app);
 const io = new SocketIOServer(httpServer, {
@@ -60,6 +65,7 @@ function handleShutdown(signal) {
   console.log(`Received ${signal}. Shutting down gracefully...`);
   stopMessageBatch();
   shutdownWhatsAppConnection();
+  closeAllTenantPools().catch(() => {});
   io.close(() => {
     httpServer.close(() => {
       process.exit(0);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import Sidebar from './components/portal/Sidebar';
 import TopHeader from './components/portal/TopHeader';
 import DashboardHome from './components/portal/DashboardHome';
@@ -8,6 +9,7 @@ import WhatsAppConnection from './components/WhatsAppConnection';
 import RecipientFields, { validateRecipients } from './components/RecipientFields';
 import MessageComposer from './components/MessageComposer';
 import SendingProgress from './components/SendingProgress';
+import AICampaignPreview from './components/AICampaignPreview';
 import AIChatPreview from './components/ai/AIChatPreview';
 import { createSocketConnection, whatsappApi } from './services/whatsappApi';
 
@@ -23,7 +25,8 @@ const EMPTY_PROGRESS = {
   items: [],
 };
 
-export default function App() {
+function AppContent() {
+  const { activeBusinessId } = useWorkspace();
   const [activePage, setActivePage] = useState('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -37,6 +40,11 @@ export default function App() {
   const [recipients, setRecipients] = useState(['', '', '', '']);
   const [message, setMessage] = useState('');
   const [isSubmittingBatch, setIsSubmittingBatch] = useState(false);
+  const [preparedCampaign, setPreparedCampaign] = useState(null);
+
+  useEffect(() => {
+    setPreparedCampaign(null);
+  }, [activeBusinessId]);
   const [isStoppingBatch, setIsStoppingBatch] = useState(false);
 
   const [progress, setProgress] = useState(EMPTY_PROGRESS);
@@ -217,8 +225,54 @@ export default function App() {
     }
   };
 
+  const handlePrepareCampaign = (actionPayload) => {
+    if (!actionPayload || actionPayload.action !== 'prepare_whatsapp_campaign') return;
+    setPreparedCampaign(actionPayload);
+    setActivePage('whatsapp-sender');
+    addToast(
+      `Prepared WhatsApp campaign for ${actionPayload.recipients?.length || 0} recipient(s). Review and confirm before sending.`,
+      'info'
+    );
+  };
+
+  const handleRevalidateCampaign = async (campaignId, recipientsList) => {
+    try {
+      return await whatsappApi.revalidateCampaign({
+        businessId: activeBusinessId,
+        campaignId,
+        recipients: recipientsList,
+      });
+    } catch (err) {
+      const msg = err?.message || 'Failed to validate campaign recipients.';
+      console.error('[App] Campaign revalidation error:', err);
+      addToast(msg, 'error');
+      throw err;
+    }
+  };
+
+  const handleConfirmSendCampaign = async (campaignId, recipientsList) => {
+    try {
+      const res = await whatsappApi.sendCampaign({
+        businessId: activeBusinessId,
+        campaignId,
+        recipients: recipientsList,
+      });
+      if (res.progress) {
+        setProgress(res.progress);
+      }
+      setPreparedCampaign(null);
+      addToast(res.message || 'Campaign sending started.', 'success');
+      return res;
+    } catch (err) {
+      const msg = err?.message || 'Failed to start AI WhatsApp campaign.';
+      console.error('[App] Campaign send error:', err);
+      addToast(msg, 'error');
+      throw err;
+    }
+  };
+
   return (
-    <div className="portal-shell">
+      <div className="portal-shell">
       <Sidebar
         activePage={activePage}
         onSelectPage={setActivePage}
@@ -267,6 +321,25 @@ export default function App() {
               </div>
 
               <div className="right-column">
+                {preparedCampaign && (
+                  <AICampaignPreview
+                    campaign={preparedCampaign}
+                    isConnected={waStatus === 'connected'}
+                    isSending={isSending}
+                    onUpdateRecipients={(nextRecipients) =>
+                      setPreparedCampaign((prev) =>
+                        prev ? { ...prev, recipients: nextRecipients } : prev
+                      )
+                    }
+                    onCancelCampaign={() => {
+                      setPreparedCampaign(null);
+                      addToast('AI campaign cancelled.', 'info');
+                    }}
+                    onRevalidate={handleRevalidateCampaign}
+                    onConfirmSend={handleConfirmSendCampaign}
+                  />
+                )}
+
                 <RecipientFields
                   recipients={recipients}
                   onChange={setRecipients}
@@ -291,7 +364,7 @@ export default function App() {
             className="portal-ai-container"
             style={{ display: activePage === 'ai-assistant' ? 'block' : 'none' }}
           >
-            <AIChatPreview />
+            <AIChatPreview onPrepareCampaign={handlePrepareCampaign} />
           </div>
 
           {activePage === 'settings' && (
@@ -321,6 +394,14 @@ export default function App() {
           ))}
         </div>
       )}
-    </div>
+      </div>
+  );
+}
+
+export default function App() {
+  return (
+    <WorkspaceProvider>
+      <AppContent />
+    </WorkspaceProvider>
   );
 }

@@ -7,7 +7,11 @@ import {
   LayoutDashboard,
   Settings,
   ChevronRight,
+  Building2,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
+import { useWorkspace } from '../../context/WorkspaceContext';
 
 const PAGE_TITLES = {
   dashboard: 'Dashboard',
@@ -35,6 +39,13 @@ export default function TopHeader({
   const [profileOpen, setProfileOpen] = useState(false);
   const notifRef = useRef(null);
   const profileRef = useRef(null);
+  const {
+    availableWorkspaces,
+    activeBusinessId,
+    loading: workspaceLoading,
+    error: workspaceError,
+    switchWorkspace,
+  } = useWorkspace();
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -76,6 +87,41 @@ export default function TopHeader({
       </div>
 
       <div className="portal-topbar-right">
+        <div className="workspace-selector-wrap">
+          <div className="workspace-selector">
+            {workspaceLoading ? (
+              <Loader2 size={15} className="spin" style={{ color: 'var(--wa-green)' }} />
+            ) : (
+              <Building2 size={15} style={{ color: 'var(--wa-green)' }} />
+            )}
+            <select
+              className="workspace-select"
+              aria-label="Active business workspace"
+              value={activeBusinessId || ''}
+              disabled={workspaceLoading || availableWorkspaces.length === 0}
+              onChange={(e) => switchWorkspace(e.target.value)}
+            >
+              {availableWorkspaces.length === 0 ? (
+                <option value="">
+                  {workspaceLoading ? 'Loading workspaces...' : 'No workspaces'}
+                </option>
+              ) : (
+                availableWorkspaces.map((ws) => (
+                  <option key={ws.id} value={ws.id}>
+                    {ws.business_name} ({ws.business_type})
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+          {workspaceError && (
+            <span className="workspace-error-pill" title={workspaceError} role="alert">
+              <AlertCircle size={13} />
+              <span>{workspaceError}</span>
+            </span>
+          )}
+        </div>
+
         <span className={`status-badge ${waMeta.className}`}>
           <span className="status-dot" />
           {waMeta.label}

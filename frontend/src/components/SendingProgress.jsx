@@ -6,6 +6,7 @@ const ITEM_STATUS_MAP = {
   sending: { label: 'Sending...', className: 'status-sending' },
   sent: { label: 'Sent', className: 'status-connected' },
   failed: { label: 'Failed', className: 'status-failed' },
+  skipped: { label: 'Skipped', className: 'status-disconnected' },
   cancelled: { label: 'Cancelled', className: 'status-cancelled' },
 };
 
@@ -137,29 +138,31 @@ export default function SendingProgress({ progress, onStop, isStopping }) {
                     ? item.sentAt
                     : item.status === 'failed'
                     ? item.failedAt
-                    : null;
+                    : item.sentAt || item.failedAt || null;
 
                 return (
-                  <div className="recipient-status-item" key={`${item.recipient}-${idx}`}>
+                  <div
+                    className="recipient-status-item"
+                    key={`${item.recipient}-${idx}`}
+                    style={{ alignItems: 'flex-start' }}
+                  >
                     <div style={{ minWidth: 0 }}>
                       <div className="recipient-number">
-                        #{idx + 1} &middot; {item.recipient}
+                        #{idx + 1}
+                        {item.customerName ? ` · ${item.customerName} | ` : ' · '}
+                        {item.recipient}
                       </div>
                       {item.error && <div className="recipient-error-text">{item.error}</div>}
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, whiteSpace: 'nowrap' }}>
-                      {statusTimestamp && (
-                        <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                          {new Date(statusTimestamp).toLocaleString(undefined, {
-                            year: '2-digit',
-                            month: 'numeric',
-                            day: 'numeric',
-                            hour: 'numeric',
-                            minute: '2-digit',
-                          })}
-                        </span>
-                      )}
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'flex-end',
+                        flexShrink: 0,
+                      }}
+                    >
                       <span className={`status-badge ${badge.className}`} style={{ whiteSpace: 'nowrap' }}>
                         {item.status === 'sending' && <Loader2 size={12} className="spin" />}
                         {item.status === 'sent' && <CheckCircle2 size={12} />}
@@ -167,6 +170,25 @@ export default function SendingProgress({ progress, onStop, isStopping }) {
                         {item.status === 'cancelled' && <Ban size={12} />}
                         {badge.label}
                       </span>
+                      {statusTimestamp && (
+                        <span
+                          style={{
+                            fontSize: '10px',
+                            color: 'var(--text-muted)',
+                            marginTop: '3px',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {new Date(statusTimestamp).toLocaleString(undefined, {
+                            year: 'numeric',
+                            month: 'numeric',
+                            day: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            hour12: true,
+                          })}
+                        </span>
+                      )}
                     </div>
                   </div>
                 );

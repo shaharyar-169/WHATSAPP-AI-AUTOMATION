@@ -5,11 +5,11 @@ const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || (import.meta.env.DEV ? 'ht
 
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
     headers: {
       'Content-Type': 'application/json',
       ...options.headers,
     },
-    ...options,
   });
 
   const data = await response.json().catch(() => ({}));
@@ -33,6 +33,22 @@ export const whatsappApi = {
     }),
   stopSending: () => request('/api/messages/stop', { method: 'POST' }),
   getSendingProgress: () => request('/api/messages/progress'),
+  revalidateCampaign: ({ businessId, campaignId, recipients }) =>
+    request('/api/whatsapp/campaign/revalidate', {
+      method: 'POST',
+      headers: {
+        'X-Business-Id': businessId,
+      },
+      body: JSON.stringify({ campaignId, recipients }),
+    }),
+  sendCampaign: ({ businessId, campaignId, recipients }) =>
+    request('/api/whatsapp/campaign/send', {
+      method: 'POST',
+      headers: {
+        'X-Business-Id': businessId,
+      },
+      body: JSON.stringify({ campaignId, recipients }),
+    }),
 };
 
 export function createSocketConnection() {
